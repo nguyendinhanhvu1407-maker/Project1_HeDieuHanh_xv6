@@ -57,9 +57,68 @@ main(int argc, char *argv[])
   exit(0);
 }
 
-void
-memdump(char *fmt, char *data, int len)
+void memdump(char *fmt, char *data, int len)
 {
-  // Your code here.  `data` holds `len` valid bytes.
+  for(char *f = fmt; *f != '\0'; f++){
+    switch(*f){
+      case 'i':
+        if(len <4){
+          printf("memdump: not enough data for 'i'\n");
+          return;
+        } 
+        printf("%d\n", *(int*)data);
+        data += 4;
+        len -= 4;
+        break;
 
+      case 'p':
+      if(len <= 8){
+        printf("memdump not enough data for 'p'\n");
+        return;
+      }
+      printf("%lx\n", *(uint64*)data);
+      data +=8;
+      len -=8;
+      break;
+
+      case 'h':
+      if (len < 2) {
+        printf("memdump: not enough data for 'h'\n");
+        return;
+      }
+      printf("%d\n", *(short *)data);
+      data += 2;
+      len -= 2;
+      break;
+
+      case 'c':
+      if (len < 1) {
+        printf("memdump: not enough data for 'c'\n");
+        return;
+      }
+      printf("%c\n", *data);
+      data += 1;
+      len -= 1;
+      break;
+
+      case 's':
+      if (len < 8) {
+        printf("memdump: not enough data for 's'\n");
+        return;
+      }
+      printf("%s\n", *(char **)data);
+      data += 8;
+      len -= 8;
+      break;
+
+      case 'S':
+      for (int i = 0; i < len && data[i] != '\0'; i++) {
+        printf("%c", data[i]);
+      }
+      printf("\n");
+      data += len;
+      len = 0;
+      break;
+    }
+  }
 }
