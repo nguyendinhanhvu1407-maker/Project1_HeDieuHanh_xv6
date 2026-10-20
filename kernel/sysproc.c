@@ -23,6 +23,32 @@ sys_getpid(void)
 }
 
 uint64
+sys_interpose(void)
+{
+  int mask;
+  char path[MAXPATH];
+  argint(0, &mask);
+  if (argstr(1, path, sizeof(path)) < 0)
+    return -1;
+
+  struct proc *p = myproc();
+
+  if (p->interpose_enabled == 0) {
+    p->interpose_enabled = 1; // Set interpose_enabled to true
+  }
+  else {
+    return -1; // Interpose system call can only be called once per process
+  }
+
+  p->interpose_mask = mask;
+  if (strncmp(path, "-", sizeof(path)) == 0)
+    p->interpose_path[0] = '\0';
+  else
+    safestrcpy(p->interpose_path, path, sizeof(p->interpose_path));
+  return 0;
+}
+
+uint64
 sys_fork(void)
 {
   return kfork();

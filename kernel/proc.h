@@ -101,4 +101,8 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  int interpose_mask;          // Mask for interpose system call
+  char interpose_path[MAXPATH]; // Path for interpose system call
+  int interpose_enabled;      // Flag to indicate if interpose is enabled
 };

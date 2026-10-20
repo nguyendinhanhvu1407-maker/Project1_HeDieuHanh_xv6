@@ -110,6 +110,7 @@ static struct proc *
 allocproc(void)
 {
   struct proc *p;
+  
 
   for (p = proc; p < &proc[NPROC]; p++) {
     acquire(&p->lock);
@@ -122,8 +123,11 @@ allocproc(void)
   return 0;
 
 found:
+  p->interpose_enabled = 0; // Initialize interpose_enabled to false
   p->pid = allocpid();
   p->state = USED;
+  p->interpose_mask = 0;
+  p->interpose_path[0] = '\0';
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -281,6 +285,11 @@ kfork(void)
   // Cause fork to return 0 in the child.
   np->trapframe->a0 = 0;
 
+  // copy interpose mask and path
+  np->interpose_mask = p->interpose_mask;
+  np->interpose_enabled = p->interpose_enabled;
+  safestrcpy(np->interpose_path, p->interpose_path, sizeof(np->interpose_path));
+  
   // increment reference counts on open file descriptors.
   for (i = 0; i < NOFILE; i++)
     if (p->ofile[i])
@@ -288,6 +297,7 @@ kfork(void)
   np->cwd = idup(p->cwd);
 
   safestrcpy(np->name, p->name, sizeof(p->name));
+
 
   pid = np->pid;
 
