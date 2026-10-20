@@ -4,8 +4,7 @@
 
 void memdump(char *fmt, char *data, int len);
 
-int
-main(int argc, char *argv[])
+int main(int argc, char *argv[])
 {
   if (argc == 1) {
     printf("Example 1:\n");
@@ -39,7 +38,7 @@ main(int argc, char *argv[])
     printf("Example 5:\n");
     memdump("sccccc", (char *)&example, sizeof(example));
   } else if (argc == 2) {
-    // format in argv[1], up to 512 bytes of data from standard input.
+
     char data[512];
     int n = 0;
     memset(data, '\0', sizeof(data));
