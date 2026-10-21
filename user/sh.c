@@ -134,9 +134,6 @@ runcmd(struct cmd *cmd)
   }
   exit(0);
 }
-
-
-
 char history[MAX_HISTORY][100];
 int hist_count = 0; // Tổng số lệnh đã lưu tích lũy
 
@@ -163,9 +160,6 @@ void add_history(char *cmd)
   strcpy(history[idx], cmd);
   hist_count++;
 }
-
-
-
 int get_history_cmd(char *input, char *dest, int max_len)
 {
   if (input[0] != '!')
@@ -195,8 +189,6 @@ int get_history_cmd(char *input, char *dest, int max_len)
   strcpy(dest, history[idx]);
   return 1;
 }
-
-
 #define MAX_MATCHES 20
 
 int gets_tab(char *buf, int max_len);
@@ -359,8 +351,6 @@ gets_tab(char *buf, int max_len)
   buf[i] = '\0';
   return i;
 }
-
-
 //================================================================
 //Đoạn code trước khi cải tiến cảu shell
 
@@ -376,9 +366,7 @@ getcmd(char *buf, int nbuf)
   return 0;
 }
 */
-
 // Đoạn code sau khi được cải tiến của shell 
-
 int
 getcmd(char *buf, int nbuf)
 {
@@ -412,10 +400,7 @@ getcmd(char *buf, int nbuf)
 
   return 0;
 }
-
 //================================================================
-
-
 int
 main(void)
 {
@@ -475,8 +460,6 @@ main(void)
   }
   exit(0);
 }
-
-
 void
 panic(char *s)
 {
