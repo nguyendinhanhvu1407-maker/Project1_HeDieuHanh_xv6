@@ -143,6 +143,9 @@ consoleread(int user_dst, uint64 dst, int n)
 // do erase/kill processing, append to cons.buf,
 // wake up consoleread() if a whole line has arrived.
 //
+
+
+
 void
 consoleintr(int c)
 {
@@ -170,13 +173,31 @@ consoleintr(int c)
     if (c != 0 && cons.e - cons.r < INPUT_BUF_SIZE) {
       c = (c == '\r') ? '\n' : c;
 
+
+
+
+/*
       // echo back to the user.
       consputc(c);
 
       // store for consumption by consoleread().
       cons.buf[cons.e++ % INPUT_BUF_SIZE] = c;
+*/
 
-      if (c == '\n' || c == C('D') || cons.e - cons.r == INPUT_BUF_SIZE) {
+// Khong echo phim Tab ra man hinh.
+if (c != '\t'){
+
+  consputc(c);
+}
+
+// store for consumption by consoleread().
+cons.buf[cons.e++ % INPUT_BUF_SIZE] = c;
+
+
+
+
+
+      if (c == '\n' || c == '\t' || c == C('D') || cons.e - cons.r == INPUT_BUF_SIZE) { // thay cho if (c == '\n' || c == C('D') || cons.e - cons.r == INPUT_BUF_SIZE) để hàm get_tab() nhận phím Tab
         // wake up consoleread() if a whole line (or end-of-file)
         // has arrived.
         cons.w = cons.e;
