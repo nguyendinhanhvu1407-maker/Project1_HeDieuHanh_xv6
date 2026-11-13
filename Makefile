@@ -195,7 +195,12 @@ UPROGS=\
 	$U/_logstress\
 	$U/_forphan\
 	$U/_dorphan\
-
+	\
+	$U/_grind\
+	$U/_wc\
+	$U/_zombie\
+	$U/_bigfile\
+	$U/_symlinktest\
 
 
 ifeq ($(LAB),util)
