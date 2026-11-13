@@ -3,6 +3,9 @@
 #include "kernel/types.h"
 #include "user/user.h"
 #include "kernel/fcntl.h"
+#include "kernel/stat.h"
+#include "kernel/fs.h"
+
 
 // Parsed command representation
 #define EXEC  1
@@ -12,6 +15,7 @@
 #define BACK  5
 
 #define MAXARGS 10
+#define MAX_HISTORY 10
 
 struct cmd {
   int type;
@@ -130,7 +134,227 @@ runcmd(struct cmd *cmd)
   }
   exit(0);
 }
+char history[MAX_HISTORY][100];
+int hist_count = 0; // Tổng số lệnh đã lưu tích lũy
 
+void add_history(char *cmd)
+{
+  int idx;
+  int len;
+
+  if (cmd == 0)
+    return;
+
+  len = strlen(cmd);
+  while (len > 0 && (cmd[len - 1] == '\n' || cmd[len - 1] == '\r')) {
+    cmd[--len] = '\0';
+  }
+
+  if (len == 0)
+    return;
+
+  if (strcmp(cmd, "history") == 0 || cmd[0] == '!')
+    return;
+
+  idx = hist_count % MAX_HISTORY;
+  strcpy(history[idx], cmd);
+  hist_count++;
+}
+int get_history_cmd(char *input, char *dest, int max_len)
+{
+  if (input[0] != '!')
+    return 0; // Không phải lệnh gọi lịch sử
+
+  int target_num = 0;
+
+  if (input[1] == '!') {
+    // Lấy lệnh gần nhất
+    if (hist_count == 0) {
+      fprintf(2, "No history\n");
+      return -1;
+    }
+    target_num = hist_count; // Lệnh cuối cùng
+  } else {
+    // Lấy lệnh số n
+    target_num = atoi(&input[1]);
+  }
+
+  // Kiểm tra xem số thứ tự có nằm trong phạm vi lưu trữ hợp lệ không
+  if (target_num <= 0 || target_num > hist_count || target_num < hist_count - MAX_HISTORY + 1) {
+    fprintf(2, "event not found\n");
+    return -1;
+  }
+
+  int idx = (target_num - 1) % MAX_HISTORY;
+  strcpy(dest, history[idx]);
+  return 1;
+}
+#define MAX_MATCHES 20
+
+int gets_tab(char *buf, int max_len);
+int tab_complete(char *buf, int *idx, int max_len);
+
+int
+tab_complete(char *buf, int *idx, int max_len)
+{
+  char prefix[64];
+  char matches[MAX_MATCHES][DIRSIZ + 1];
+  int p_len = 0;
+  int start = *idx;
+  int match_count = 0;
+  int i, j;
+  int fd;
+  struct dirent de;
+  char name[DIRSIZ + 1];
+  char *target_dir;
+  int is_first_word = 1;
+
+  // Tìm điểm bắt đầu của từ hiện tại
+  while (start > 0 && buf[start - 1] != ' ' && buf[start - 1] != '\t')
+    start--;
+
+  for (i = 0; i < start; i++) {
+    if (buf[i] != ' ' && buf[i] != '\t') {
+      is_first_word = 0; // Đã có từ phía trước -> từ này là argument
+      break;
+    }
+  }
+
+  // Trích xuất prefix
+  for (i = start; i < *idx && p_len < (int)sizeof(prefix) - 1; i++)
+    prefix[p_len++] = buf[i];
+  prefix[p_len] = '\0';
+
+  if (p_len == 0)
+    return 0;
+
+  if (is_first_word)
+    target_dir = "/";
+  else
+    target_dir = ".";
+
+  fd = open(target_dir, O_RDONLY);
+  if (fd < 0)
+    return 0;
+
+  while (read(fd, &de, sizeof(de)) == sizeof(de)) {
+    if (de.inum == 0)
+      continue;
+
+    // Chuyển de.name thành chuỗi chuẩn C
+    for (i = 0; i < DIRSIZ; i++) {
+      name[i] = de.name[i];
+      if (name[i] == '\0')
+        break;
+    }
+    name[i] = '\0';
+
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+      continue;
+
+    // Kiểm tra tiền tố
+    int match = 1;
+    for (i = 0; i < p_len; i++) {
+      if (name[i] != prefix[i]) {
+        match = 0;
+        break;
+      }
+    }
+    if (!match)
+      continue;
+
+    // Tránh trùng lặp
+    for (j = 0; j < match_count; j++) {
+      if (strcmp(matches[j], name) == 0)
+        break;
+    }
+
+    if (j < match_count || match_count >= MAX_MATCHES)
+      continue;
+
+    // Lưu tên khớp
+    strcpy(matches[match_count], name);
+    match_count++;
+  }
+
+  close(fd);
+
+  if (match_count == 0)
+    return 0;
+
+  // Tự động hoàn thành phần còn thiếu
+  if (match_count == 1) {
+    int name_len = strlen(matches[0]);
+    for (i = p_len; i < name_len && *idx < max_len - 1; i++) {
+      buf[*idx] = matches[0][i];
+      write(1, &buf[*idx], 1); // In ký tự ra màn hình
+      (*idx)++;
+    }
+    buf[*idx] = '\0';
+    return 0;
+  }
+
+  // In danh sách các lựa chọn và in lại prompt
+  write(1, "\n", 1);
+  for (i = 0; i < match_count; i++) {
+    write(1, matches[i], strlen(matches[i]));
+    write(1, "  ", 2);
+  }
+
+  write(1, "\n$ ", 3);
+  write(1, buf, *idx);
+
+  return 0;
+}
+
+int
+gets_tab(char *buf, int max_len)
+{
+  int i = 0;
+  char c;
+  int n;
+
+  if (max_len <= 0)
+    return 0;
+
+  buf[0] = '\0';
+
+  while (i < max_len - 1) {
+    n = read(0, &c, 1);
+
+    if (n < 1)
+      break;
+
+    if (c == '\n' || c == '\r') {
+      buf[i] = '\0';
+      return i;
+    }
+
+    if (c == '\t') {
+      tab_complete(buf, &i, max_len);
+      continue;
+    }
+
+    if (c == 8 || c == 127) {
+      if (i > 0) {
+        i--;
+        buf[i] = '\0';
+        write(1, "\b \b", 3);
+      }
+      continue;
+    }
+
+    buf[i++] = c;
+    buf[i] = '\0';
+  }
+
+  buf[i] = '\0';
+  return i;
+}
+//================================================================
+//Đoạn code trước khi cải tiến cảu shell
+
+/*
 int
 getcmd(char *buf, int nbuf)
 {
@@ -141,7 +365,42 @@ getcmd(char *buf, int nbuf)
     return -1;
   return 0;
 }
+*/
+// Đoạn code sau khi được cải tiến của shell 
+int
+getcmd(char *buf, int nbuf)
+{
+  struct stat file_info;
+  int standard_input = 0;
+  int result_stat;
+  int should_display_prompt = 0;
 
+  result_stat = fstat(standard_input, &file_info);
+
+  if (result_stat < 0) {
+    should_display_prompt = 1;
+  } else if (file_info.type == T_DEVICE) {
+    should_display_prompt = 1; // Phần 3a: Chỉ in prompt khi là console
+  } else {
+    should_display_prompt = 0;
+  }
+
+  if (should_display_prompt != 0) {
+    write(2, "$ ", 2);
+  }
+
+  memset(buf, 0, nbuf);
+  
+  // Gọi hàm đọc mới có hỗ trợ phím Tab (Phần 3b)
+  gets_tab(buf, nbuf);
+
+  if (buf[0] == 0) {
+    return -1;
+  }
+
+  return 0;
+}
+//================================================================
 int
 main(void)
 {
@@ -156,18 +415,43 @@ main(void)
     }
   }
 
-  // Read and run input commands.
+ // Read and run input commands.
   while (getcmd(buf, sizeof(buf)) >= 0) {
     char *cmd = buf;
     while (*cmd == ' ' || *cmd == '\t')
       cmd++;
-    if (*cmd == '\n') // is a blank command
+    if (*cmd == '\n' || *cmd == '\0') // is a blank command
       continue;
-    if (cmd[0] == 'c' && cmd[1] == 'd' && cmd[2] == ' ') {
-      // Chdir must be called by the parent, not the child.
-      cmd[strlen(cmd) - 1] = 0; // chop \n
-      if (chdir(cmd + 3) < 0)
-        fprintf(2, "cannot cd %s\n", cmd + 3);
+
+    //  Kiểm tra lệnh history
+    if (strcmp(cmd, "history") == 0) {
+      int start = hist_count > MAX_HISTORY ? hist_count - MAX_HISTORY : 0;
+      int i;
+      for (i = start; i < hist_count; i++) {
+        fprintf(1, "%d %s\n", i + 1, history[i % MAX_HISTORY]);
+      }
+      add_history(cmd); 
+      continue;
+    }
+
+    // Xử lý gọi lại lịch sử 
+    char resolved_buf[100];
+    if (cmd[0] == '!') {
+      if (get_history_cmd(cmd, resolved_buf, sizeof(resolved_buf)) < 0)
+        continue;
+      
+      fprintf(1, "%s\n", resolved_buf);
+      strcpy(buf, resolved_buf);
+      cmd = buf;
+    } else {
+      add_history(cmd);
+    }
+
+    // Xử lý lệnh cd và các lệnh thông thường khác qua fork/exec
+    if (cmd[0] == 'c' && cmd[1] == 'd' && (cmd[2] == ' ' || cmd[2] == '\0')) {
+      char *target_dir = cmd[2] == ' ' ? cmd + 3 : "/";
+      if (chdir(target_dir) < 0)
+        fprintf(2, "cannot cd %s\n", target_dir);
     } else {
       if (fork1() == 0)
         runcmd(parsecmd(cmd));
@@ -176,7 +460,6 @@ main(void)
   }
   exit(0);
 }
-
 void
 panic(char *s)
 {

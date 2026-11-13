@@ -203,7 +203,7 @@ UPROGS=\
 	$U/_forphan\
 	$U/_dorphan\
 	$U/_sync\
-
+	$U/_find\
 
 
 
@@ -406,6 +406,9 @@ check-qemu-version:
 		exit 1; \
 	fi
 
+.PHONY: fmt
+fmt:
+	clang-format -i $(wildcard kernel/*.[ch] user/*.[ch] mkfs/*.c)
 .PHONY: fmt
 fmt:
 	clang-format -i $(wildcard kernel/*.[ch] user/*.[ch] mkfs/*.c)
