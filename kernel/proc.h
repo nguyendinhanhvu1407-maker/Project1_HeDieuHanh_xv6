@@ -106,3 +106,6 @@ struct proc {
   char interpose_path[MAXPATH]; // Path for interpose system call
   int interpose_enabled;      // Flag to indicate if interpose is enabled
 };
+int interpose_mask;
+char interpose_path[MAXPATH];
+int interpose_enabled;
