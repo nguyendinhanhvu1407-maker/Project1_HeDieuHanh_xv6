@@ -8,6 +8,9 @@
 #include "proc.h"
 #include "fs.h"
 
+#ifndef SUPERPGSIZE
+#define SUPERPGSIZE (2 * (1 << 20))
+#endif
 /*
  * the kernel's page table.
  */
@@ -101,20 +104,17 @@ kvminithart()
 pte_t *
 walk(pagetable_t pagetable, uint64 va, int alloc)
 {
-  if (va >= MAXVA)
+  if(va >= MAXVA)
     panic("walk");
 
-  for (int level = 2; level > 0; level--) {
+  for(int level = 2; level > 0; level--) {
     pte_t *pte = &pagetable[PX(level, va)];
-    if (*pte & PTE_V) {
-      pagetable = (pagetable_t)PTE2PA(*pte);
-#ifdef LAB_PGTBL
-      if (PTE_LEAF(*pte)) {
+    if(*pte & PTE_V) {
+      if(*pte & (PTE_R | PTE_W | PTE_X))
         return pte;
-      }
-#endif
+      pagetable = (pagetable_t)PTE2PA(*pte);
     } else {
-      if (!alloc || (pagetable = (pde_t *)kalloc()) == 0)
+      if(!alloc || (pagetable = (pde_t*)kalloc()) == 0)
         return 0;
       memset(pagetable, 0, PGSIZE);
       *pte = PA2PTE(pagetable) | PTE_V;
@@ -148,23 +148,73 @@ walkaddr(pagetable_t pagetable, uint64 va)
 
 
 #if defined(LAB_PGTBL) || defined(SOL_MMAP) || defined(SOL_COW)
-void
-vmprint(pagetable_t pagetable)
-{
-  // your code here
-}
 #endif
 
 
-// add a mapping to the kernel page table.
-// only used when booting.
-// does not flush TLB or enable paging.
+pte_t *
+kwalk(pagetable_t pagetable, uint64 va, int alloc, int target_level)
+{
+  if(va >= MAXVA)
+    panic("kwalk");
+
+  for(int level = 2; level > target_level; level--) {
+    pte_t *pte = &pagetable[PX(level, va)];
+    if(*pte & PTE_V) {
+      pagetable = (pagetable_t)PTE2PA(*pte);
+    } else {
+      if(!alloc || (pagetable = (pde_t*)kalloc()) == 0)
+        return 0;
+      memset(pagetable, 0, PGSIZE);
+      *pte = PA2PTE(pagetable) | PTE_V;
+    }
+  }
+  return &pagetable[PX(target_level, va)];
+}
+
+int
+kmappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
+{
+  uint64 a, end;
+  pte_t *pte;
+
+  if(size == 0)
+    panic("kmappages: size");
+
+  a = PGROUNDDOWN(va);
+  end = PGROUNDDOWN(va + size - 1) + PGSIZE;
+
+  while(a < end){
+    if((a % SUPERPGSIZE == 0) && (pa % SUPERPGSIZE == 0) && (end - a >= SUPERPGSIZE)){
+      if((pte = kwalk(pagetable, a, 1, 1)) == 0)
+        return -1;
+      if(*pte & PTE_V)
+        panic("kmappages: superpage remap");
+      *pte = PA2PTE(pa) | perm | PTE_V;
+      a += SUPERPGSIZE;
+      pa += SUPERPGSIZE;
+    } else {
+      if((pte = kwalk(pagetable, a, 1, 0)) == 0)
+        return -1;
+      if(*pte & PTE_V)
+        panic("kmappages: remap");
+      *pte = PA2PTE(pa) | perm | PTE_V;
+      a += PGSIZE;
+      pa += PGSIZE;
+    }
+  }
+  return 0;
+}
+
 void
 kvmmap(pagetable_t kpgtbl, uint64 va, uint64 pa, uint64 sz, int perm)
 {
-  if (mappages(kpgtbl, va, sz, pa, perm) != 0)
+  if(kmappages(kpgtbl, va, sz, pa, perm) != 0)
     panic("kvmmap");
 }
+// add a mapping to the kernel page table.
+// only used when booting.
+// does not flush TLB or enable paging.
+
 
 // Create PTEs for virtual addresses starting at va that refer to
 // physical addresses starting at pa.
@@ -537,4 +587,42 @@ ismapped(pagetable_t pagetable, uint64 va)
   return 0;
 }
 
+void
+vmprint_walk(pagetable_t pagetable, int level, uint64 va_base)
+{
+  for(int i = 0; i < 512; i++){
+    pte_t pte = pagetable[i];
+    if(pte & PTE_V){
+      uint64 pa = PTE2PA(pte);
+      uint64 va = va_base | ((uint64)i << PXSHIFT(level));
+
+      for(int j = 2; j >= level; j--){
+        printk(" ..");
+      }
+
+      printk("%p: pte %p pa %p", (void*)va, (void*)pte, (void*)pa);
+
+      if((pte & (PTE_R | PTE_W | PTE_X)) != 0){
+        printk(" ");
+        if(pte & PTE_R) printk("R");
+        if(pte & PTE_W) printk("W");
+        if(pte & PTE_X) printk("X");
+        if(pte & PTE_U) printk("U");
+        printk("\n");
+      } else {
+        printk("\n");
+        if(level > 0){
+          vmprint_walk((pagetable_t)pa, level - 1, va);
+        }
+      }
+    }
+  }
+}
+
+void
+vmprint(pagetable_t pagetable)
+{
+  printk("page table %p\n", pagetable);
+  vmprint_walk(pagetable, 2, 0);
+}
 
