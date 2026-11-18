@@ -356,7 +356,6 @@ bmap(struct inode *ip, uint bn)
 {
   uint addr, *a;
   struct buf *bp;
-  uint first, second;
 
   // Direct blocks.
   if (bn < NDIRECT) {
@@ -438,8 +437,8 @@ void
 itrunc(struct inode *ip)
 {
   int i, j;
-  struct buf *bp;
-  uint *a;
+  struct buf *bp, *bp2;
+  uint *a, *a2;
 
   // Free direct blocks.
   for (i = 0; i < NDIRECT; i++) {
