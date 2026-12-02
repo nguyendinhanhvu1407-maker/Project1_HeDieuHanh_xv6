@@ -2,7 +2,6 @@
 #include "user/user.h"
 #include "kernel/fcntl.h"
 
-void memdump(char *fmt, char *data, int len);
 
 int main(int argc, char *argv[])
 {
