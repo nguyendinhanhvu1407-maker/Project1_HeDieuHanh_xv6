@@ -8,9 +8,7 @@
 //   control-d -- end of file
 //   control-p -- print process list
 //
-
 #include <stdarg.h>
-
 #include "types.h"
 #include "param.h"
 #include "spinlock.h"
@@ -43,7 +41,6 @@ consputc(int c)
     uartputc_sync(c);
   }
 }
-
 struct {
   struct spinlock lock;
 
@@ -54,7 +51,6 @@ struct {
   uint w; // Write index
   uint e; // Edit index
 } cons;
-
 //
 // user write() system calls to the console go here.
 // uses sleep() and UART interrupts.
@@ -77,7 +73,6 @@ consolewrite(int user_src, uint64 src, int n)
 
   return i;
 }
-
 //
 // user read()s from the console go here.
 // copy (up to) a whole input line to dst.
@@ -117,7 +112,6 @@ consoleread(int user_dst, uint64 dst, int n)
       }
       break;
     }
-
     // copy the input byte to the user-space buffer.
     cbuf = c;
     if (either_copyout(user_dst, dst, &cbuf, 1) == -1)
@@ -125,7 +119,6 @@ consoleread(int user_dst, uint64 dst, int n)
 
     dst++;
     --n;
-
     if (c == '\n') {
       // a whole line has arrived, return to
       // the user-level read().
@@ -136,7 +129,6 @@ consoleread(int user_dst, uint64 dst, int n)
 
   return target - n;
 }
-
 //
 // the console input interrupt handler.
 // uartintr() calls this for each input character.
@@ -169,14 +161,23 @@ consoleintr(int c)
   default:
     if (c != 0 && cons.e - cons.r < INPUT_BUF_SIZE) {
       c = (c == '\r') ? '\n' : c;
-
+/*
       // echo back to the user.
       consputc(c);
 
       // store for consumption by consoleread().
       cons.buf[cons.e++ % INPUT_BUF_SIZE] = c;
+*/
 
-      if (c == '\n' || c == C('D') || cons.e - cons.r == INPUT_BUF_SIZE) {
+// Khong echo phim Tab ra man hinh.
+if (c != '\t'){
+
+  consputc(c);
+}
+
+// store for consumption by consoleread().
+cons.buf[cons.e++ % INPUT_BUF_SIZE] = c;
+      if (c == '\n' || c == '\t' || c == C('D') || cons.e - cons.r == INPUT_BUF_SIZE) { // thay cho if (c == '\n' || c == C('D') || cons.e - cons.r == INPUT_BUF_SIZE) để hàm get_tab() nhận phím Tab
         // wake up consoleread() if a whole line (or end-of-file)
         // has arrived.
         cons.w = cons.e;
